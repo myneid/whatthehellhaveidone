@@ -209,12 +209,15 @@ export function buildBoardListSignature(boardLists: BoardList[]): string {
                                     `${comment.id}:${comment.updated_at ?? comment.created_at}`,
                             )
                             .join('.');
+                        const assigneeSignature = (card.assignees ?? [])
+                            .map((assignee) => assignee.id)
+                            .join('.');
 
                         const githubLinkSignature = card.github_link
                             ? `${card.github_link.id}:${card.github_link.issue_number}:${card.github_link.state}:${card.github_link.pull_request_number ?? 'none'}:${card.github_link.pull_request_state ?? 'none'}:${card.github_link.synced_at ?? ''}`
                             : 'none';
 
-                        return `${card.id}:${card.number}:${card.updated_at}:${attachmentSignature}:${commentSignature}:${githubLinkSignature}`;
+                        return `${card.id}:${card.number}:${card.updated_at}:${attachmentSignature}:${commentSignature}:${assigneeSignature}:${githubLinkSignature}`;
                     })
                     .join(',')}`,
         )

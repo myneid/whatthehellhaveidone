@@ -163,12 +163,14 @@ class CardController extends Controller
             return response()->json(['message' => 'That user cannot be assigned work on this board.'], 422);
         }
 
-        $card->assignments()->firstOrCreate([
-            'user_id' => $request->user_id,
-            'assigned_by' => $request->user()->id,
-        ]);
+        $assignment = $card->assignments()->firstOrCreate(
+            ['user_id' => $assignee->id],
+            ['assigned_by' => $request->user()->id],
+        );
 
-        $this->activityLog->log($card, 'user_assigned', new: ['user_id' => $request->user_id], actor: $request->user());
+        if ($assignment->wasRecentlyCreated) {
+            $this->activityLog->log($card, 'user_assigned', new: ['user_id' => $assignee->id], actor: $request->user());
+        }
 
         return response()->json(['message' => 'User assigned to card successfully.']);
     }
@@ -177,8 +179,11 @@ class CardController extends Controller
     {
         $this->authorize('update', $card);
 
-        $card->assignments()->where('user_id', $user->id)->delete();
-        $this->activityLog->log($card, 'user_unassigned', new: ['user_id' => $user->id], actor: $request->user());
+        $removed = $card->assignments()->where('user_id', $user->id)->delete();
+
+        if ($removed > 0) {
+            $this->activityLog->log($card, 'user_unassigned', new: ['user_id' => $user->id], actor: $request->user());
+        }
 
         return response()->json(['message' => 'User unassigned from card successfully.']);
     }

@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { Bot, User } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import type { WorkAssignmentContext } from '@/lib/board-list-utils';
+import { withCurrentUserFirst } from '@/lib/board-member-lists';
 import type { Card } from '@/types/app';
 import { assignWork } from '@/actions/App/Http/Controllers/GithubController';
 
@@ -35,6 +36,8 @@ export function WorkAssigneeDialog({
     open,
     onClose,
 }: Props) {
+    const { auth } = usePage().props;
+    const currentUserId = auth.user?.id;
     const [mode, setMode] = useState<'copilot' | 'user'>('copilot');
     const [userId, setUserId] = useState<string>('');
     const [submitting, setSubmitting] = useState(false);
@@ -171,9 +174,15 @@ export function WorkAssigneeDialog({
                                 className="border-input bg-background w-full rounded-md border px-3 py-2 text-sm"
                             >
                                 <option value="">Select a team member…</option>
-                                {assignableMembers.map((member) => (
+                                {withCurrentUserFirst(
+                                    assignableMembers,
+                                    currentUserId,
+                                ).map((member) => (
                                     <option key={member.id} value={member.id}>
                                         {member.name}
+                                        {member.id === currentUserId
+                                            ? ' (you)'
+                                            : ''}
                                     </option>
                                 ))}
                             </select>

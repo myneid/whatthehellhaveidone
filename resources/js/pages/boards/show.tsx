@@ -240,6 +240,7 @@ export default function BoardShow({
                     board={board}
                     lists={lists}
                     mentionableMembers={mentionableMembers}
+                    assignableMembers={assignableMembers}
                     isMoving={movingCardId === selectedCard.id}
                     onMoveToList={(list) => moveCardToList(selectedCard, list)}
                     open={!!selectedCard}

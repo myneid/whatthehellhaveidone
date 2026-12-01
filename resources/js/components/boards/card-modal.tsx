@@ -14,9 +14,11 @@ import {
     Tag,
     Trash2,
     User,
+    UserPlus,
     X,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import {
     assignToCopilot,
     openIssue,
@@ -31,6 +33,10 @@ import {
 } from '@/components/ui/dialog';
 import { useMentionableMembersForBoard } from '@/hooks/use-board-collaborators';
 import type { MentionableUser } from '@/hooks/use-mention-autocomplete';
+import {
+    resolveAssignableMembers,
+    withCurrentUserFirst,
+} from '@/lib/board-member-lists';
 import { formatCardNumber } from '@/lib/card-utils';
 import * as attachmentRoutes from '@/routes/attachments';
 import * as cards from '@/routes/cards';
@@ -55,6 +61,7 @@ type Props = {
     board: Board;
     lists: BoardList[];
     mentionableMembers: MentionableUser[];
+    assignableMembers?: MentionableUser[];
     isMoving: boolean;
     onMoveToList: (list: BoardList) => void;
     open: boolean;
@@ -450,6 +457,124 @@ function LabelPicker({ card, board }: { card: Card; board: Board }) {
                     );
                 })}
             </div>
+        </div>
+    );
+}
+
+function AssigneePicker({
+    card,
+    assignableMembers,
+    currentUserId,
+}: {
+    card: Card;
+    assignableMembers: MentionableUser[];
+    currentUserId: number | undefined;
+}) {
+    const assignees = card.assignees ?? [];
+    const assignedIds = new Set(assignees.map((user) => user.id));
+    const unassignedMembers = withCurrentUserFirst(
+        assignableMembers.filter((member) => !assignedIds.has(member.id)),
+        currentUserId,
+    );
+    const canAssignSelf = unassignedMembers.some(
+        (member) => member.id === currentUserId,
+    );
+
+    function assign(userId: number) {
+        router.post(
+            cards.assign(card).url,
+            { user_id: userId },
+            {
+                preserveScroll: true,
+                onError: (errors) =>
+                    toast.error(errors.user_id ?? 'Could not assign the card.'),
+            },
+        );
+    }
+
+    function unassign(userId: number) {
+        router.delete(cards.unassign({ card: card.id, user: userId }).url, {
+            preserveScroll: true,
+        });
+    }
+
+    if (assignees.length === 0 && unassignedMembers.length === 0) {
+        return null;
+    }
+
+    return (
+        <div>
+            <p className="mb-1.5 flex items-center gap-1 text-xs font-medium text-muted-foreground uppercase">
+                <User className="h-3 w-3" /> Assignees
+            </p>
+            {assignees.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-2">
+                    {assignees.map((user) => (
+                        <div
+                            key={user.id}
+                            className="flex items-center gap-1.5 rounded-full border py-0.5 pr-1 pl-0.5"
+                        >
+                            {user.avatar ? (
+                                <img
+                                    src={user.avatar}
+                                    alt={user.name}
+                                    className="h-6 w-6 rounded-full"
+                                />
+                            ) : (
+                                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
+                                    {user.name.charAt(0).toUpperCase()}
+                                </div>
+                            )}
+                            <span className="text-sm">
+                                {user.name}
+                                {user.id === currentUserId ? ' (you)' : ''}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => unassign(user.id)}
+                                className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                title={`Unassign ${user.name}`}
+                                aria-label={`Unassign ${user.name}`}
+                            >
+                                <X className="h-3 w-3" />
+                            </button>
+                        </div>
+                    ))}
+                </div>
+            )}
+            {unassignedMembers.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                    {canAssignSelf && currentUserId !== undefined && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => assign(currentUserId)}
+                        >
+                            <UserPlus className="mr-1 h-3.5 w-3.5" />
+                            Assign to me
+                        </Button>
+                    )}
+                    <select
+                        aria-label="Add assignee"
+                        value=""
+                        onChange={(e) => {
+                            if (e.target.value !== '') {
+                                assign(Number(e.target.value));
+                            }
+                        }}
+                        className="rounded-md border border-input bg-background px-2 py-1 text-sm"
+                    >
+                        <option value="">Add assignee…</option>
+                        {unassignedMembers.map((member) => (
+                            <option key={member.id} value={member.id}>
+                                {member.name}
+                                {member.id === currentUserId ? ' (you)' : ''}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            )}
         </div>
     );
 }
@@ -1068,6 +1193,7 @@ export function CardModal({
     board,
     lists,
     mentionableMembers,
+    assignableMembers,
     isMoving,
     onMoveToList,
     open,
@@ -1082,6 +1208,10 @@ export function CardModal({
             ? mentionableMembers
             : (board.mentionable_members ?? []),
         open,
+    );
+    const effectiveAssignableMembers = useMemo(
+        () => assignableMembers ?? resolveAssignableMembers(board),
+        [assignableMembers, board],
     );
     const [editingTitle, setEditingTitle] = useState(false);
     const [editingDesc, setEditingDesc] = useState(false);
@@ -1207,38 +1337,11 @@ export function CardModal({
                     <LabelPicker card={card} board={board} />
 
                     {/* Assignees */}
-                    {card.assignees && card.assignees.length > 0 && (
-                        <div>
-                            <p className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground uppercase">
-                                <User className="h-3 w-3" /> Assignees
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                                {card.assignees.map((user) => (
-                                    <div
-                                        key={user.id}
-                                        className="flex items-center gap-1.5"
-                                    >
-                                        {user.avatar ? (
-                                            <img
-                                                src={user.avatar}
-                                                alt={user.name}
-                                                className="h-6 w-6 rounded-full"
-                                            />
-                                        ) : (
-                                            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
-                                                {user.name
-                                                    .charAt(0)
-                                                    .toUpperCase()}
-                                            </div>
-                                        )}
-                                        <span className="text-sm">
-                                            {user.name}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    )}
+                    <AssigneePicker
+                        card={card}
+                        assignableMembers={effectiveAssignableMembers}
+                        currentUserId={currentUserId}
+                    />
 
                     {/* GitHub Issue */}
                     <GitHubIssueSection card={card} board={board} />

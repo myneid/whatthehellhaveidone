@@ -106,3 +106,23 @@ export function resolveAssignableMembers(
         true,
     );
 }
+
+/**
+ * Moves the signed-in user to the front of an assignee list so they can
+ * quickly assign themselves.
+ */
+export function withCurrentUserFirst<T extends { id: number }>(
+    members: T[],
+    currentUserId: number | undefined,
+): T[] {
+    const currentUser = members.find((member) => member.id === currentUserId);
+
+    if (!currentUser) {
+        return members;
+    }
+
+    return [
+        currentUser,
+        ...members.filter((member) => member.id !== currentUserId),
+    ];
+}
