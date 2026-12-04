@@ -40,21 +40,30 @@ type Props = {
     mentionableMembers: MentionableUser[];
 };
 
-export default function BoardShow({
+export default function BoardShow(props: Props) {
+    const isMobile = useIsMobile();
+
+    // Pick the layout here so neither component calls its hooks conditionally:
+    // crossing the mobile breakpoint swaps components instead of changing the
+    // number of hooks rendered by one component.
+    if (isMobile) {
+        return <MobileBoard board={props.board} />;
+    }
+
+    return <DesktopBoard {...props} />;
+}
+
+function DesktopBoard({
     board,
     githubAccounts,
     assignableMembers: assignableMembersProp,
     mentionableMembers: mentionableMembersProp,
 }: Props) {
     const isClient = useIsClient();
-    const isMobile = useIsMobile();
     const [showSettings, setShowSettings] = useState(false);
     const { auth } = usePage<{ auth: { user?: { id: number } } }>().props;
     const currentUserId = auth.user?.id;
 
-    if (isMobile) {
-        return <MobileBoard board={board} />;
-    }
     const { mentionableMembers, assignableMembers } = useBoardCollaborators(
         board,
         mentionableMembersProp.length > 0
